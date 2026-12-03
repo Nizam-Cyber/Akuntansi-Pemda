@@ -85,7 +85,9 @@ function auto(){const D=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/864e5,am=x=
 const B=db.bank.filter(b=>!b.bku.length);B.forEach(b=>{b.sug=[];b.pair='';b.note='';b.status='BELUM'});
 const K=db.bku.filter(k=>!lk.has(k.id)&&am(k)),tk=new Set(),tb=new Set(),idx=new Map();K.forEach(k=>{const a=k.rek+'|'+am(k);(idx.get(a)||idx.set(a,[]).get(a)).push(k)});
 const cand=b=>idx.get(b.rek+'|'+am(b))||[],hit=(b,k,note,ok)=>{tb.add(b.id);tk.add(k.id);if(ok){b.bku=[k.id];b.status='SUDAH';n.s++}else{b.sug=[k.id];b.status='CEK ULANG';b.note=note;n.c++}};
-for(const b of B){const k=cand(b).find(k=>!tk.has(k.id)&&k.tgl==b.tgl);if(k)hit(b,k,'',1)}
+for(const b of B){const bd=docs(b.ket);if(!bd.length||tb.has(b.id))continue;const k=K.find(k=>!tk.has(k.id)&&k.rek==b.rek&&am(k)==am(b)&&docs(k.ket).some(x=>bd.includes(x)));if(k){const d=D(b.tgl,k.tgl);hit(b,k,d>cfg.hari?'Beda tanggal '+d+' hari':'',d<=cfg.hari)}}
+for(const b of B){if(tb.has(b.id))continue;const bd=docs(b.ket);if(!bd.length)continue;const k=K.find(k=>!tk.has(k.id)&&k.rek==b.rek&&docs(k.ket).some(x=>bd.includes(x)));if(k)hit(b,k,'No dokumen sama, nominal berbeda (BKU '+fmt(am(k))+', bank '+fmt(am(b))+')')}
+for(const b of B){if(tb.has(b.id))continue;const k=cand(b).find(k=>!tk.has(k.id)&&k.tgl==b.tgl);if(k)hit(b,k,'',1)}
 for(const b of B){if(tb.has(b.id))continue;let best,bd=1e9;for(const k of cand(b))if(!tk.has(k.id)){const d=D(k.tgl,b.tgl);if(d<=cfg.hari&&d<bd){best=k;bd=d}}if(best)hit(b,best,'Beda tanggal '+bd+' hari (BKU '+fd(best.tgl)+')')}
 for(const b of B){if(tb.has(b.id)||!am(b))continue;let best,bd=1e9;for(const k of K)if(!tk.has(k.id)&&k.rek==b.rek&&Math.sign(am(k))==Math.sign(am(b))){const x=Math.abs(am(k)-am(b));if(x<=cfg.tol&&x<bd&&D(k.tgl,b.tgl)<=cfg.hari){best=k;bd=x}}if(best)hit(b,best,'Selisih Rp '+fmt(bd)+' (BKU '+fmt(am(best))+', bank '+fmt(am(b))+')')}
 for(const k of K.filter(k=>!tk.has(k.id)).sort((x,y)=>Math.abs(am(y))-Math.abs(am(x)))){const t=am(k),c=B.filter(b=>!tb.has(b.id)&&b.rek==k.rek&&Math.sign(am(b))==Math.sign(t)&&Math.abs(am(b))<Math.abs(t)&&D(b.tgl,k.tgl)<=14).sort((x,y)=>D(x.tgl,k.tgl)-D(y.tgl,k.tgl)).slice(0,20);let z=0;
@@ -160,17 +162,20 @@ const STOP=new Set('PENERIMAAN PAJAK REKLAME PBJT MKN MNM MINUM BLN BULAN TGL TA
 const nk=t=>String(t||'').toUpperCase().replace(/MAKAN\s*\/\s*MINUM/g,' ').replace(/[^A-Z0-9 ]/g,' ').split(/\s+/).filter(w=>w&&!STOP.has(w)&&!/^\d+$/.test(w)&&!/^[IVX]+$/.test(w)).join('');
 const bg=s=>{const m=new Map();for(let i=0;i<s.length-1;i++){const g=s.substr(i,2);m.set(g,(m.get(g)||0)+1)}return m};
 function sim(a,b){if(!a||!b)return 0;const A=bg(a),B=bg(b);let c=0;A.forEach((v,k)=>c+=Math.min(v,B.get(k)||0));const na=a.length-1,nb=b.length-1,sh=Math.min(na,nb);return Math.max(2*c/(na+nb),sh>=5?.92*c/sh:0)}
+const MONR=/^(JAN|FEB|MAR|APR|MEI|JUN|JUL|AGU|SEP|OKT|NOV|DES)[A-Z]*$/;
+function docs(t){return(String(t||'').toUpperCase().replace(/\s*\/\s*/g,'/').match(/\b\d{1,5}(?:\/[A-Z0-9.\-]+){2,}/g)||[]).map(x=>x.replace(/[.\-]+$/,'')).filter(x=>x.split('/').some(g=>/[A-Z]{3,}/.test(g)&&!MONR.test(g)))}
 function feat(o,t,bank){const u=String(t||'').toUpperCase(),m=bank?u.match(/(\d{1,4})\/SS[PR]D/):u.match(/S[SP][PR]D\.?\s*0*(\d+)/),mo=u.match(/(?:BLN|BULAN)\s*(JAN|FEB|MAR|APR|MEI|JUN|JUL|AGU|SEP|OKT|NOV|DES)/);
-o.key=nk(u);o.num=m?+m[1]:0;o.mo=mo?mo[1]:'';o.cat=/REKLAME/.test(u)?'REKLAME':/PBJT|MKN|MAKAN\s*\/\s*MINUM/.test(u)?'PBJT':/RETRIBUSI|RET\.|SSRD/.test(u)?'RETRIBUSI':''}
+o.key=nk(u);o.docs=docs(t);o.num=m?+m[1]:0;o.mo=mo?mo[1]:'';o.cat=/REKLAME/.test(u)?'REKLAME':/PBJT|MKN|MAKAN\s*\/\s*MINUM/.test(u)?'PBJT':/RETRIBUSI|RET\.|SSRD/.test(u)?'RETRIBUSI':''}
 function pick(c,f,t){let z=0;const r=(i,s,p)=>{if(++z>5e4)return null;if(p.length>1&&Math.abs(s-t)<.5)return p;if(p.length>=6)return null;for(let j=i;j<c.length;j++){if(s+f(c[j])>t+.5)continue;const q=r(j+1,s+f(c[j]),[...p,c[j]]);if(q)return q}return null};return r(0,0,[])}
 function link(b,ss,st,note,sc){b.sb=ss.map(s=>s.id);b.st2=st;b.n2=note;b.sc=sc;b.kd=ss[0].kode;b.ak=ss[0].akun;if(ss.some(s=>s.kode!=ss[0].kode))b.n2+=(note?'; ':'')+'Kode rekening STBP beragam';ss.forEach(s=>{s.bk.push(b.id);s.st=st;s.n2=note})}
 function stbpMatch(B0,S0,cfg){B0.forEach((b,i)=>b.no2=i+1);const fx=new Set();B0.filter(b=>b.man).forEach(b=>(b.sb||[]).forEach(i=>fx.add(i)));const B=B0.filter(b=>!b.man),S=S0.filter(s=>!fx.has(s.id));const D=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/864e5,sd=s=>s.tglSts||s.tgl;
-B.forEach(b=>{feat(b,b.ket,1);b.st2='BELUM';b.sb=[];b.n2='';b.kd='';b.ak=''});S.forEach(s=>{feat(s,s.ket,0);s.bk=[];s.st='BELUM';s.n2=''});
-const P=[];for(const b of B)for(const s of S){const d=Math.abs(b.in-s.nilai),n=b.num&&s.num?(b.num==s.num?1:-1):0;if(d>=.5&&!(d<=cfg.tol&&n==1))continue;
-const dd=Math.min(D(b.tgl,sd(s)),D(b.tgl,s.tgl)),nt=[];if(dd>cfg.hari)continue;let x=Math.max(n==1?.9:0,sim(b.key,s.key));if(n==-1)x*=.4;
+B.forEach(b=>{feat(b,b.ket,1);b.st2='BELUM';b.sb=[];b.n2='';b.kd='';b.ak=''});S.forEach(s=>{feat(s,s.ket,0);s.docs=docs(s.ket+' '+s.nomor+' '+s.nomorSts);s.bk=[];s.st='BELUM';s.n2=''});
+const P=[];for(const b of B)for(const s of S){const d=Math.abs(b.in-s.nilai),n=b.num&&s.num?(b.num==s.num?1:-1):0,dc=b.docs.some(x=>s.docs.includes(x)),dd=Math.min(D(b.tgl,sd(s)),D(b.tgl,s.tgl)),nt=[];
+if(dc){if(dd>cfg.hari)nt.push('Beda tanggal '+dd+' hari');let x=2-Math.min(.3,dd*.03);if(d>=.5){x=1.2;nt.push('No dokumen sama, nominal berbeda (selisih Rp '+fmt(d)+')')}P.push([x,b,s,nt]);continue}
+if(dd>cfg.hari||(d>=.5&&!(n==1&&(!b.cat||!s.cat||b.cat==s.cat))))continue;let x=Math.max(n==1?.9:0,sim(b.key,s.key));if(n==-1)x*=.4;
 if(b.mo&&s.mo){if(b.mo==s.mo)x+=.05;else{x-=.12;nt.push('Bulan masa berbeda')}}
 if(b.cat&&s.cat&&b.cat!=s.cat){x-=.15;nt.push('Jenis di bank ('+b.cat+') ≠ STBP ('+s.cat+')')}
-if(dd){nt.push('Beda tanggal '+dd+' hari');x-=Math.min(.3,dd*.03)}if(d>=.5){x*=.8;nt.push('Selisih Rp '+fmt(d))}
+if(dd){nt.push('Beda tanggal '+dd+' hari');x-=Math.min(.3,dd*.03)}if(d>=.5){x*=.8;nt.push('No dokumen sama, nominal berbeda (selisih Rp '+fmt(d)+')')}
 if(x>=.15)P.push([x,b,s,nt])}
 P.sort((p,q)=>q[0]-p[0]);const ub=new Set(),us=new Set();
 for(const [x,b,s,nt] of P){if(ub.has(b)||us.has(s))continue;if(x<.75&&!nt.length)nt.push('Kemiripan keterangan '+Math.round(x*100)+'%');ub.add(b);us.add(s);link(b,[s],x>=.75&&!nt.length?'SUDAH':'PERLU KONFIRM',nt.join('; '),x)}
